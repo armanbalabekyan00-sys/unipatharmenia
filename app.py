@@ -43,6 +43,15 @@ app.config.update(
 )
 
 
+def public_base_url() -> str:
+    """Return the public site origin without any accidental path suffix."""
+    if PUBLIC_URL:
+        parsed = urllib.parse.urlsplit(PUBLIC_URL)
+        if parsed.scheme in {"http", "https"} and parsed.netloc:
+            return f"{parsed.scheme}://{parsed.netloc}"
+    return request.url_root.rstrip("/")
+
+
 SCHEMA = """
 PRAGMA foreign_keys=ON;
 CREATE TABLE IF NOT EXISTS app_user (
@@ -182,7 +191,7 @@ def send_email(to: str, subject: str, body: str, reply_to: str | None = None) ->
 @app.context_processor
 def shared_template_data():
     path = request.path
-    base = PUBLIC_URL or request.url_root.rstrip("/")
+    base = public_base_url()
     is_en = path == "/en" or path.startswith("/en/")
     is_hy = not is_en and not path.startswith(("/api/", "/static/", "/images/", "/css/", "/js/", "/robots.txt", "/sitemap.xml"))
     english_path = path[3:] if is_en else path
@@ -467,7 +476,7 @@ def account_page():
 
 @app.get("/robots.txt")
 def robots():
-    base = PUBLIC_URL or request.url_root.rstrip("/")
+    base = public_base_url()
     body = (
         "User-agent: *\n"
         "Allow: /\n"
@@ -503,7 +512,7 @@ def bing_site_verification():
 
 @app.get("/sitemap.xml")
 def sitemap():
-    base = PUBLIC_URL or request.url_root.rstrip("/")
+    base = public_base_url()
     sitemap_ns = "http://www.sitemaps.org/schemas/sitemap/0.9"
     xhtml_ns = "http://www.w3.org/1999/xhtml"
     ET.register_namespace("", sitemap_ns)
@@ -618,7 +627,7 @@ def api_password_reset_request():
             expires = (datetime.now(timezone.utc) + timedelta(minutes=30)).isoformat()
             db.execute("DELETE FROM password_reset_token WHERE user_id=?", (user["id"],))
             db.execute("INSERT INTO password_reset_token(token_hash,user_id,expires_at) VALUES(?,?,?)", (token_hash, user["id"], expires))
-            base = PUBLIC_URL or request.url_root.rstrip("/")
+            base = public_base_url()
             sent = send_email(email, "Reset your UniPath password", f"Use this secure link within 30 minutes to choose a new password:\n\n{base}/reset-password?token={token}\n\nIf you did not request this, ignore this message.")
             if not sent:
                 db.execute("DELETE FROM password_reset_token WHERE token_hash=?", (token_hash,))
